@@ -171,7 +171,9 @@ def digest(verts, mb, keys, used):
 
 def export_mesh(mb, name, keys, dz=0.0):
     """FBX di una MeshBuilder (slot -> chiave del materiale). Torna mesh, slot e limiti in cm di Unreal.
-    Se una mesh uguale (geometria, UV e materiali) è già stata esportata, torna quella."""
+    Se una mesh uguale (geometria, UV e materiali) è già stata esportata, torna quella.
+    Prima toglie le facce coperte da altre sullo stesso piano (sw.remove_covered): in gioco sfarfallerebbero."""
+    mb = sw.remove_covered(mb)
     used = list(dict.fromkeys(mb.slots))
     missing = [s for s in used if s not in keys]
     if missing:
