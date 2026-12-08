@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "Version": 0,
+  "VersionName": "0.2.0",
+  "SemVersion": "0.2.0",
+  "GameVersion": ">=523335",
+  "FriendlyName": "Super Walls",
+  "Description": "Walls in 9 styles, each light and dark: concrete, road, industrial, glass, cyberpunk, futuristic, modern, Roman and Greek. Walls 1 to 8 m tall, windows, doorways, gates, ramp and tilted walls, 8 x 8 m blocks, and 20 doors that open by themselves, each with a matching set of walls, windows, doorways, gates, ramps and blocks in the same look.",
+  "Category": "Modding",
+  "CanContainContent": true,
+  "Modules": [
+    { "Name": "SuperWalls", "Type": "Runtime", "LoadingPhase": "PostDefault" }
+  ],
+  "Plugins": [
+    { "Name": "SML", "Enabled": true, "SemVersion": "^3.12.1" }
+  ]
+}
