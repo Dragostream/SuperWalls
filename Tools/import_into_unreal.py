@@ -274,12 +274,16 @@ def clearance(spec):
     """Ingombro (FGClearanceData) dal testo, nel formato del copia e incolla dell'editor: i suoi campi sono
     EditDefaultsOnly e Python non li lascia scrivere su una struttura creata qui (né campo per campo né dal
     costruttore). La rotazione è solo un beccheggio: in Unreal FRotator(p, 0, 0) è il quaternione
-    (0, -sin(p/2), 0, cos(p/2))."""
+    (0, -sin(p/2), 0, cos(p/2)).
+    Tipo Soft come le pareti, le porte e le fondazioni del gioco (Build_Wall_8x4_01, Build_Wall_Door_8x4_01,
+    Build_Foundation_8x4_01: CT_Soft con SCOR_Default): i pezzi si compenetrano fra loro e con le macchine con
+    l'ologramma arancione invece di essere bloccati in rosso. Con CT_Default (fino alla 0.2.0) erano bloccate due pareti
+    ad angolo (i box si sovrappongono in un quadrato di 18 cm) e le pareti dentro le macchine."""
     def num(value):
         return f"{float(value):.6f}"
     lo, hi = spec["min"], spec["max"]
     half = math.radians(float(spec["pitch"])) / 2.0
-    text = ("(Type=CT_Default,"
+    text = ("(Type=CT_Soft,SoftClearanceResponse=SCOR_Default,"
             f"ClearanceBox=(Min=(X={num(lo[0])},Y={num(lo[1])},Z={num(lo[2])}),"
             f"Max=(X={num(hi[0])},Y={num(hi[1])},Z={num(hi[2])}),IsValid=True),"
             f"RelativeTransform=(Rotation=(X=0,Y={num(-math.sin(half))},Z=0,W={num(math.cos(half))}),"
@@ -357,6 +361,9 @@ def check_piece(cls, row):
     if (not box.get_editor_property("is_valid") or any(abs(a - b) > 0.01 for a, b in zip(got, want))
             or abs(pitch - float(row["clearance"]["pitch"])) > 0.01):
         raise RuntimeError(f"{row['id']}: ingombro salvato {got} beccheggio {pitch}, atteso {want} {row['clearance']['pitch']}")
+    kind = boxes[0].get_editor_property("type")
+    if "CT_SOFT" not in str(kind).upper():
+        raise RuntimeError(f"{row['id']}: ingombro di tipo {kind}, atteso Soft (CT_Soft) come le pareti del gioco")
     if row["kind"] == "door":
         if len(defaults.get_editor_property("motions")) != len(row["parts"]):
             raise RuntimeError(f"{row['id']}: movimenti non salvati")
