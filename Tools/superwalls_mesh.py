@@ -123,6 +123,156 @@ def clip_convex(poly, clip):
     return out if len(out) >= 3 else []
 
 
+# ---------------------------------------------------------------- facce sovrapposte (z-fighting)
+
+def _area2(poly):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1]))) / 2.0
+
+
+def _half(poly, a, b, left):
+    """Parte di poly a sinistra (left) o a destra della retta a -> b."""
+    out = []
+    for i, p in enumerate(poly):
+        q = poly[(i + 1) % len(poly)]
+        sp = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+        sq = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])
+        if not left:
+            sp, sq = -sp, -sq
+        if sp >= 0:
+            out.append(p)
+        if (sp >= 0) != (sq >= 0):
+            t = sp / (sp - sq)
+            out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+    return out if len(out) >= 3 else []
+
+
+def _minus(poly, clip):
+    """poly meno il poligono convesso clip, in pezzi convessi (poly convesso)."""
+    pieces, rest = [], poly
+    clip = _ccw(clip)
+    for a, b in zip(clip, clip[1:] + clip[:1]):
+        outside = _half(rest, a, b, left=False)
+        if outside and _area2(outside) > 1e-8:
+            pieces.append(outside)
+        rest = _half(rest, a, b, left=True)
+        if not rest or _area2(rest) <= 1e-8:
+            break
+    return pieces
+
+
+def _convex_parts(poly):
+    """Il poligono stesso se è convesso, altrimenti i suoi triangoli."""
+    turns = set()
+    for i in range(len(poly)):
+        a, b, c = poly[i - 2], poly[i - 1], poly[i]
+        cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+        if abs(cross) > 1e-12:
+            turns.add(cross > 0)
+    if len(turns) <= 1:
+        return [list(poly)]
+    from mathutils.geometry import tessellate_polygon
+    return [[poly[k] for k in tri] for tri in tessellate_polygon([[Vector((p[0], p[1], 0.0)) for p in poly]])]
+
+
+# Chi resta visibile quando due facce coincidono: profili, telai, luci e ante sopra il corpo, il corpo sopra il vetro.
+SLOT_RANK = {"Glass": 0, "Body": 1}
+
+
+def remove_covered(mb):
+    """Toglie da ogni faccia la parte coperta da un'altra faccia sullo stesso piano e rivolta dallo stesso lato
+    (per il vetro anche dal lato opposto): due facce così si contendono gli stessi pixel e in gioco sfarfallano
+    (z-fighting), per esempio il bordo superiore del corpo sotto la cornice o il fondo del vano finestra sotto il
+    davanzale. Resta la faccia di rango più alto (SLOT_RANK, poi la più grande); l'altra perde solo la parte
+    coperta. Niente vertici spostati: la sagoma del pezzo non cambia. Gli UV dei pezzi tagliati seguono la
+    proiezione della faccia originale."""
+    info, groups = [], {}
+    for i, (f, slot) in enumerate(zip(mb.faces, mb.slots)):
+        pts = [mb.verts[k] for k in f]
+        n = newell(pts)
+        if n.length < 1e-12:
+            info.append(None)
+            continue
+        n = n.normalized()
+        k = max(range(3), key=lambda a: abs(n[a]))
+        axes = [a for a in range(3) if a != k]
+        sign = 1 if n[k] > 0 else -1
+        canon = tuple(round(c * sign, 3) + 0.0 for c in n)
+        d = round(sign * n.dot(pts[0]), 4) + 0.0
+        poly = [(p[axes[0]], p[axes[1]]) for p in pts]
+        info.append(dict(n=n, k=k, axes=axes, sign=sign, poly=poly, slot=slot,
+                         key=(SLOT_RANK.get(slot, 2), _area2(poly), -i)))
+        groups.setdefault((canon, d), []).append(i)
+
+    def bbox(poly):
+        xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+        return min(xs), max(xs), min(ys), max(ys)
+
+    out = MeshBuilder()
+    for i, (f, slot, uv) in enumerate(zip(mb.faces, mb.slots, mb.uvs)):
+        me = info[i]
+        pieces = None
+        if me is not None:
+            canon = tuple(round(c * me["sign"], 3) + 0.0 for c in me["n"])
+            d = round(me["sign"] * me["n"].dot(mb.verts[f[0]]), 4) + 0.0
+            x0, x1, y0, y1 = bbox(me["poly"])
+            for j in groups[(canon, d)]:
+                other = info[j]
+                if j == i or other["key"] <= me["key"]:
+                    continue
+                if other["sign"] != me["sign"] and slot != "Glass":
+                    continue
+                ox0, ox1, oy0, oy1 = bbox(other["poly"])
+                if ox0 >= x1 - 1e-7 or ox1 <= x0 + 1e-7 or oy0 >= y1 - 1e-7 or oy1 <= y0 + 1e-7:
+                    continue
+                if pieces is None:
+                    pieces = _convex_parts(me["poly"])
+                for part in _convex_parts(other["poly"]):
+                    pieces = [q for p in pieces for q in _minus(p, part)]
+        if pieces is None or (len(pieces) == 1 and abs(_area2(pieces[0]) - _area2(me["poly"])) < 1e-9):
+            base = len(out.verts)
+            out.verts.extend(mb.verts[k] for k in f)
+            out.faces.append(list(range(base, base + len(f))))
+            out.slots.append(slot)
+            out.uvs.append(uv)
+            continue
+        # UV come funzione affine delle coordinate 2D della faccia originale (proiezione a scatola: piana)
+        P = me["poly"]
+        a = 0
+        b = max(range(len(P)), key=lambda t: math.dist(P[a], P[t]))
+        c = max(range(len(P)), key=lambda t: abs((P[b][0] - P[a][0]) * (P[t][1] - P[a][1])
+                                                 - (P[b][1] - P[a][1]) * (P[t][0] - P[a][0])))
+        det = (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[c][0] - P[a][0])
+
+        def uv_at(q):
+            s = ((q[0] - P[a][0]) * (P[c][1] - P[a][1]) - (q[1] - P[a][1]) * (P[c][0] - P[a][0])) / det
+            t = ((P[b][0] - P[a][0]) * (q[1] - P[a][1]) - (P[b][1] - P[a][1]) * (q[0] - P[a][0])) / det
+            return tuple(uv[a][m] + s * (uv[b][m] - uv[a][m]) + t * (uv[c][m] - uv[a][m]) for m in range(2))
+
+        n, k, axes = me["n"], me["k"], me["axes"]
+        plane = n.dot(mb.verts[f[0]])
+        for piece in pieces:
+            # un vertice che cade sulla retta di taglio esce due volte da _half: via i doppioni consecutivi
+            piece = [q for t, q in enumerate(piece) if math.dist(q, piece[t - 1]) > 1e-6]
+            if len(piece) < 3 or _area2(piece) < 1e-7:
+                continue
+            pts = []
+            for q in piece:
+                p = [0.0, 0.0, 0.0]
+                p[axes[0]], p[axes[1]] = q
+                p[k] = (plane - n[axes[0]] * q[0] - n[axes[1]] * q[1]) / n[k]
+                pts.append(Vector(p))
+            uvs = [uv_at(q) for q in piece]
+            if newell(pts).dot(n) < 0:
+                pts.reverse()
+                uvs.reverse()
+            base = len(out.verts)
+            out.verts.extend(pts)
+            out.faces.append(list(range(base, base + len(pts))))
+            out.slots.append(slot)
+            out.uvs.append(uvs)
+    return out
+
+
 class MeshBuilder:
     """Facce con slot materiale e UV in proiezione a scatola (metri / 4), calcolati nel sistema del pezzo.
 
@@ -893,6 +1043,7 @@ def materials(style, tone):
 
 
 def to_object(mb, name, mats):
+    mb = remove_covered(mb)
     used = [s for s in SLOTS if s in mb.slots]
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(v) for v in mb.verts], [], mb.faces)

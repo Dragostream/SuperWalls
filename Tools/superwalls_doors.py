@@ -812,6 +812,7 @@ def materials(door):
 
 
 def to_object(mb, name, mats):
+    mb = sw.remove_covered(mb)
     used = [s for s in SLOTS if s in mb.slots]
     missing = [s for s in used if s not in mats]
     if missing:
