@@ -39,6 +39,8 @@ Walls, doors, ramps and the tilted wall use the game's wall hologram and snap to
 | Path | Content |
 |---|---|
 | `SuperWalls.uplugin` | Plugin manifest |
+| `Resources/Icon128.png` | Mod icon in the game's Mods menu |
+| `Config/PluginSettings.ini` | Stages `Resources` into the packaged mod, so the icon ships with it |
 | `Source/SuperWalls` | C++ module: walls, blocks and doors built on the game's wall and foundation classes; doors that open for nearby players and vehicles |
 | `Art` | FBX meshes, icons and `SuperWalls.json` (pieces, names, costs, clearance, materials and door motions); the textures are generated |
 | `Tools/make_textures.py` | Python with numpy and Pillow: the tiling textures of the 18 finishes |
