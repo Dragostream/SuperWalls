@@ -14,6 +14,8 @@ così in gioco i pezzi si vedono uguali alle anteprime. Tutte le misure del JSON
 centimetri con la Y col segno cambiato, e così i passi dei movimenti delle porte (verificati qui sotto).
 I blocchi scendono di metà altezza: le fondazioni del gioco hanno l'origine a metà spessore.
 
+Dalla 0.3.0 ci sono anche fondazioni e tetti (superwalls_found.py): 54 pezzi per finitura e per serie, nella
+categoria "Super Foundations", con classe, ologramma, misure e ingombro dei pezzi del gioco corrispondenti.
 Restano fuori l'angolo per rampe e il pilastro d'angolo (le pareti del gioco non hanno un ologramma che li posi
 come nelle anteprime): 14 pezzi per finitura, 9 stili x chiaro/scuro, più le 20 porte apribili, ognuna con la
 sua serie di 14 pezzi. Menu: categoria "Super Walls" con una sottocategoria per finitura, categoria "Super Doors"
@@ -31,6 +33,7 @@ from mathutils import Matrix, Vector
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 import superwalls_doors as sd  # noqa: E402
+import superwalls_found as sf  # noqa: E402
 import superwalls_mesh as sw  # noqa: E402
 import superwalls_sets as ss  # noqa: E402
 
@@ -91,7 +94,58 @@ CATEGORIES = [
      "icon": f"I_{sw.PREFIX}_Category"},
     {"id": "Doors", "asset": f"BC_{sw.PREFIX}_Doors", "name": "Super Doors", "priority": 953.0,
      "icon": f"I_{sw.PREFIX}_CategoryDoors"},
+    {"id": "Foundations", "asset": f"BC_{sw.PREFIX}_Foundations", "name": "Super Foundations", "priority": 954.0,
+     "icon": f"I_{sw.PREFIX}_CategoryFoundations"},
 ]
+
+# Fondazioni e tetti (dalla 0.3.0, Tools/superwalls_found.py): nome, costo in calcestruzzo, descrizione.
+FOUND_EN = {}
+for _n in (1, 2, 4):
+    _c = {1: 2, 2: 3, 4: 6}[_n]
+    FOUND_EN.update({
+        f"Foundation8x{_n}": (f"Foundation 8x{_n}", _c, f"8 x 8 m foundation, {_n} m tall."),
+        f"Ramp8x{_n}": (f"Ramp 8x{_n}", _c, f"8 x 8 m ramp rising {_n} m."),
+        f"InvRamp8x{_n}": (f"Inv. Ramp 8x{_n}", _c, f"Inverted 8 x 8 m ramp, {_n} m tall: flat on top, sloped below."),
+        f"DoubleRamp8x{_n}": (f"Double Ramp 8x{_n}", 2 * _c,
+                              f"8 x 8 m ramp rising {_n} m with a {_n} m thick sloped slab below, like the game's "
+                              f"double ramps."),
+        f"UpCorner8x{_n}": (f"Up Corner Ramp 8x{_n}", _c, f"Corner ramp that rises {_n} m towards one corner."),
+        f"DownCorner8x{_n}": (f"Down Corner Ramp 8x{_n}", _c, f"Corner ramp: half flat at {_n} m, half sloping down."),
+        f"InvUpCorner8x{_n}": (f"Inv. Up Corner Ramp 8x{_n}", _c, f"Inverted up corner ramp, {_n} m tall."),
+        f"InvDownCorner8x{_n}": (f"Inv. Down Corner Ramp 8x{_n}", _c, f"Inverted down corner ramp, {_n} m tall."),
+        f"Stairs8x{_n}": (f"Stairs 8x{_n}", _c, f"8 x 8 m stairs rising {_n} m, 25 cm steps."),
+        f"QPMiddle8x{_n}": (f"Quarter Pipe Middle 8x{_n}", max(1, _c // 2),
+                            f"4 x 8 m foundation, {_n} m tall, to fill above or below a quarter pipe."),
+        f"QPMiddleIn8x{_n}": (f"QP Middle Inner Corner 8x{_n}", _c,
+                              f"8 x 8 m foundation, {_n} m tall, with a curved cut to go with an inner corner quarter "
+                              f"pipe."),
+        f"QPMiddleOut4x{_n}": (f"QP Middle Outer Corner 4x{_n}", max(1, _c // 3),
+                               f"Quarter of a round 8 m foundation, {_n} m tall, to go with an outer corner quarter "
+                               f"pipe."),
+    })
+FOUND_EN.update({
+    "QuarterPipe8x4": ("Quarter Pipe 8x4", 6, "Curved 8 x 8 m foundation rising 4 m."),
+    "QPInCorner8x4": ("Inner Corner Quarter Pipe", 6, "Inner corner of a quarter pipe, 4 m tall."),
+    "QPOutCorner8x4": ("Outer Corner Quarter Pipe", 6, "Outer corner of a quarter pipe, 4 m tall."),
+    "InvQuarterPipe8x4": ("Inv. Quarter Pipe 8x4", 6, "Inverted quarter pipe, 4 m tall."),
+    "InvQPInCorner8x4": ("Inv. Inner Corner Quarter Pipe", 6, "Inverted inner corner quarter pipe, 4 m tall."),
+    "InvQPOutCorner8x4": ("Inv. Outer Corner Quarter Pipe", 6, "Inverted outer corner quarter pipe, 4 m tall."),
+    "ConcaveRound8x1": ("Concave Round Foundation 8x1", 2, "1 m tall foundation with a curved concave side."),
+    "InvConvexRound8x4": ("Inv. Convex Round Foundation 8x4", 6, "4 m tall foundation with a curved convex underside."),
+    "RoofFlat": ("Flat Roof", 1, "Flat 8 x 8 m roof."),
+})
+for _r in (1, 2, 4):
+    FOUND_EN.update({
+        f"Roof{_r}m": (f"Roof {_r} m", 2, f"8 x 8 m roof rising {_r} m, with eaves."),
+        f"RoofOut{_r}m": (f"Roof {_r} m Outer Corner", 2, f"Outer corner for the {_r} m roofs."),
+        f"RoofIn{_r}m": (f"Roof {_r} m Inner Corner", 2, f"Inner corner for the {_r} m roofs."),
+    })
+FOUND_NOTE = {"Foundation": " It builds and snaps like the game's foundations.",
+              "Corner": " It builds and snaps like the game's corner ramps.",
+              "Ramp": " It builds and snaps like the game's ramps.",
+              "RampDouble": " It builds and snaps like the game's double ramps.",
+              "Roof": " It builds and snaps like the game's roofs.",
+              "RoofCorner": " It builds and snaps like the game's roof corners."}
 OBSOLETE_GROUPS = ["Doors", "SciFiDoors"]   # sottocategorie della 0.1.0: le porte ora stanno con la loro serie
 
 
@@ -226,7 +280,9 @@ def check_envelope(mb, piece, label):
     xs = [v.x for v in mb.verts]
     ys = [v.y for v in mb.verts]
     zs = [v.z for v in mb.verts]
-    bad = min(ys) < -W - eps or max(ys) > W + eps or min(zs) < -eps or max(zs) > h + eps   # prima di lift_rims
+    # i triangoli hanno il lato obliquo RIM fuori dalla linea della falda (outline_fns): fino a h + RIM, da -RIM
+    zr = sw.RIM if piece["shape"] in ("tris", "fliptris", "corner") else 0.0
+    bad = min(ys) < -W - eps or max(ys) > W + eps or min(zs) < -zr - eps or max(zs) > h + zr + eps   # prima di lift_rims
     if piece["shape"] == "block":
         bad = bad or min(xs) < -W - eps or max(xs) > W + eps
     if bad:
@@ -342,6 +398,22 @@ def set_label(door_name):
     return door_name[:-5] if door_name.endswith(" Door") else door_name
 
 
+# ---------------------------------------------------------------- fondazioni e tetti
+
+def found_rows(mb, pid, mesh_name, keys, **values):
+    """Mesh e riga di un pezzo di fondazione o di tetto: classe, ologramma, misure e ingombro come il pezzo del
+    gioco corrispondente (superwalls_found.ue_spec)."""
+    spec = sf.ue_spec(pid)
+    row = export_mesh(mb, mesh_name, keys, dz=spec["dz"])
+    lo, hi = spec["box"]
+    box = box_ue(lo, hi)
+    row.update(kind=spec["base"], piece=pid, hologram=spec["hologram"], width=spec["width"], depth=spec["depth"],
+               height=spec["height"], elevation=spec["elevation"], inverted=spec["inverted"], double=spec["double"],
+               roof=spec["roof"], size=spec["size"], clearance={"min": box[0], "max": box[1], "pitch": 0.0},
+               **values)
+    return row
+
+
 # ---------------------------------------------------------------- tutto
 
 def piece_row(row, piece, **values):
@@ -430,6 +502,43 @@ def main():
             claim_icon(row, f"I_{PREFIX}_{own}")
             pieces.append(row)
         print(f"ESPORTATA serie {tid}", flush=True)
+    # fondazioni e tetti: 54 pezzi per finitura e per serie, nella categoria "Super Foundations"
+    for style in sw.STYLE_ORDER:
+        for tone in TONES:
+            groups.append({"id": f"Found{style}{tone}", "name": f"{tone} {style}", "category": "Foundations",
+                           "priority": float(len(groups))})
+    for tid in ss.THEMES:
+        groups.append({"id": f"FoundSet{tid}", "name": set_label(door_names[tid]), "category": "Foundations",
+                       "priority": float(len(groups))})
+    for style in sw.STYLE_ORDER:
+        for k, p in enumerate(sf.PIECES):
+            pid = p["id"]
+            mb = sf.export_mesh(style, pid)
+            label, cost, text = FOUND_EN[pid]
+            for tone in TONES:
+                keys = finish_materials(style, tone)
+                finish = f"{style}{tone}"
+                row = found_rows(mb, pid, f"SM_{PREFIX}_{finish}_{pid}", keys, id=f"{finish}_{pid}",
+                                 group=f"Found{finish}", folder=f"Found{finish}", category="Foundations", priority=k,
+                                 style=style, tone=tone, name=f"{tone} {style} {label}", cost=cost,
+                                 description=f"{text} {style} style, {tone.lower()} finish." + FOUND_NOTE[p["cls"]])
+                claim_icon(row, f"I_{PREFIX}_{finish}_{pid}")
+                pieces.append(row)
+        print(f"ESPORTATE fondazioni {style}", flush=True)
+    for tid in ss.THEMES:
+        keys = door_materials(ss.Palette(tid))
+        label_set = set_label(door_names[tid])
+        for k, p in enumerate(sf.PIECES):
+            pid = p["id"]
+            label, cost, text = FOUND_EN[pid]
+            row = found_rows(sf.export_mesh(None, pid, tid), pid, f"SM_{PREFIX}_{tid}_{pid}", keys,
+                             id=f"{tid}_{pid}", group=f"FoundSet{tid}", folder=f"FoundSet{tid}",
+                             category="Foundations", priority=k, theme=tid, name=f"{label_set} {label}", cost=cost,
+                             description=f"{text} Part of the {label_set} set: same surface, frames and lights as "
+                                         f"the {door_names[tid]}." + FOUND_NOTE[p["cls"]])
+            claim_icon(row, f"I_{PREFIX}_{tid}_{pid}")
+            pieces.append(row)
+        print(f"ESPORTATE fondazioni serie {tid}", flush=True)
     data = {"categories": CATEGORIES, "groups": groups, "obsolete_groups": OBSOLETE_GROUPS,
             "materials": MATERIALS, "pieces": pieces,
             "textures": sorted({m[k] for m in MATERIALS.values() if m["kind"] == "textured"

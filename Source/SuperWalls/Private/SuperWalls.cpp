@@ -72,6 +72,30 @@ ASuperWallsBlock::ASuperWallsBlock(const FObjectInitializer& ObjectInitializer)
     mShouldApplyCustomizationData = false;
 }
 
+ASuperWallsRamp::ASuperWallsRamp(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer)
+{
+    WallMesh = CreateWallMesh(this, TEXT("WallMesh"));
+    PrimaryActorTick.bCanEverTick = false;
+    mManagedByLightweightBuildableSubsystem = false;   // come i blocchi: niente istanze leggere
+    mSkipBuildEffect = true;
+    mAllowColoring = false;
+    mAllowPatterning = false;
+    mShouldApplyCustomizationData = false;
+}
+
+ASuperWallsCorner::ASuperWallsCorner(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer)
+{
+    WallMesh = CreateWallMesh(this, TEXT("WallMesh"));
+    PrimaryActorTick.bCanEverTick = false;
+    mManagedByLightweightBuildableSubsystem = false;
+    mSkipBuildEffect = true;
+    mAllowColoring = false;
+    mAllowPatterning = false;
+    mShouldApplyCustomizationData = false;
+}
+
 ASuperWallsDoor::ASuperWallsDoor(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
 {

@@ -7,9 +7,10 @@ Una icona per pezzo e finitura, una per porta (aperta a metà) e una per pezzo d
 materiali delle anteprime,
 vista di tre quarti dal lato esterno e inquadrata col pezzo intero (la rampa da destra, dove il lato alto è vicino:
 da sinistra il triangolo si vede quasi di taglio). Con <testo> rifà solo le icone il cui id lo
-contiene (per esempio "Door" o "GreekDark"). Legge Art/SuperWalls.json (scritto da export_unreal.py) e scrive
+contiene (per esempio "Door" o "GreekDark"); con "fondazioni" solo fondazioni e tetti. Legge Art/SuperWalls.json (scritto da export_unreal.py) e scrive
 Art/Icons/I_SuperWalls_<id>.png più le icone delle due categorie del menu (I_SuperWalls_Category.png, che è
-anche quella della milestone, e I_SuperWalls_CategoryDoors.png), copiate da due icone dei pezzi.
+anche quella della milestone, I_SuperWalls_CategoryDoors.png e I_SuperWalls_CategoryFoundations.png), copiate
+da tre icone dei pezzi. Fondazioni e tetti (dalla 0.3.0) si vedono un po' più dall'alto.
 """
 import json
 import math
@@ -23,6 +24,7 @@ from mathutils import Matrix, Vector
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 import superwalls_doors as sd  # noqa: E402
+import superwalls_found as sf  # noqa: E402
 import superwalls_mesh as sw  # noqa: E402
 import superwalls_sets as ss  # noqa: E402
 
@@ -32,7 +34,9 @@ SIZE = 256
 SAMPLES = 48
 VIEW = Vector((1.0, -0.78, 0.62)).normalized()     # dal lato esterno (+X), un po' da sinistra e dall'alto
 VIEWS = {"Tris8x4": Vector((1.0, 0.78, 0.62)).normalized()}   # eccezioni per pezzo
-CATEGORY_FROM = {"Category": "CyberpunkLight_Window8x4", "CategoryDoors": "DoorSciFiDark"}
+CATEGORY_FROM = {"Category": "CyberpunkLight_Window8x4", "CategoryDoors": "DoorSciFiDark",
+                 "CategoryFoundations": "CyberpunkLight_QuarterPipe8x4"}
+FOUND_VIEW = Vector((0.85, -1.0, 0.75)).normalized()   # fondazioni e tetti: un po' più dall'alto, dal lato del piede
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
 
@@ -116,7 +120,10 @@ def main():
     geometry = {}
     palettes = {}
     for row in rows:
-        if args and args[0] not in row["id"]:
+        if args and args[0] == "fondazioni":
+            if row.get("piece") not in sf.PIECE:
+                continue
+        elif args and args[0] not in row["id"]:
             continue
         if not row.get("icon_owner", True):
             continue
@@ -126,6 +133,22 @@ def main():
             objs = sd.DoorObjects(door, Matrix.Identity(4))
             objs.pose(0.6)
             objects = [objs.static] + [o for o, _ in objs.parts]
+        elif row["piece"] in sf.PIECE:
+            tid = row.get("theme")
+            if tid:
+                if tid not in palettes:
+                    palettes[tid] = ss.blender_materials(tid)
+                mats = palettes[tid]
+                objects = [sd.to_object(sf.export_mesh(None, row["piece"], tid), f"I_{row['id']}", mats)]
+            else:
+                objects = [sw.to_object(sf.export_mesh(row["style"], row["piece"]), f"I_{row['id']}",
+                                        sw.materials(row["style"], row["tone"]))]
+            frame(cam, objects, FOUND_VIEW)
+            render(out)
+            clear(objects)
+            done += 1
+            print(f"ICONA {done} {out.name}", flush=True)
+            continue
         elif row.get("theme"):
             tid = row["theme"]
             if tid not in palettes:

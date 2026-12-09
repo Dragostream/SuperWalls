@@ -2,9 +2,10 @@
 
 Legge Art/SuperWalls.json e Art/Meshes/*.fbx (Tools/export_unreal.py), Art/Icons/*.png (Tools/make_icons.py) e
 le texture 4K di Art/ (Tools/make_textures.py). Prepara per Alpakit: texture, quattro materiali base con le
-loro istanze, mesh con collisione complessa, i Blueprint dei pezzi (pareti, blocchi, porte) con mesh, ingombri
-e movimenti, descrittori, ricette, le due categorie del menu ("Super Walls" con le finiture, "Super Doors" con le
-porte e le loro serie) e le sottocategorie, la milestone e il modulo Init_SuperWalls. Gli asset di ogni pezzo
+loro istanze, mesh con collisione complessa, i Blueprint dei pezzi (pareti, blocchi, porte; dalla 0.3.0 anche
+fondazioni, rampe e tetti) con mesh, ingombri e movimenti, descrittori, ricette, le tre categorie del menu
+("Super Walls" con le finiture, "Super Doors" con le porte e le loro serie, "Super Foundations" con fondazioni e
+tetti di finiture e serie) e le sottocategorie, la milestone e il modulo Init_SuperWalls. Gli asset di ogni pezzo
 stanno in Build/<cartella>: le porte restano nelle cartelle della 0.1.0 (Doors, SciFiDoors) anche se nel menu
 stanno con la loro serie, così le porte già costruite nei salvataggi restano al loro posto.
 La cartella Art è grande (texture 4K): si legge da work/SuperWalls/Art, senza copiarla in work/SML/Mods.
@@ -325,9 +326,19 @@ def build_piece(row, bases, holograms, meshes):
     asset, cls, defaults = get_blueprint(path, bases[row["kind"]])
     set_props(defaults, m_display_name=row["name"], m_description=row["description"],
               m_clearance_data=[clearance(row["clearance"])])
+    hologram = holograms[row.get("hologram", "block" if row["kind"] == "block" else "wall")]
     if row["kind"] == "block":
-        set_props(defaults, m_hologram_class=holograms["block"], m_width=row["width"], m_depth=row["depth"],
+        set_props(defaults, m_hologram_class=hologram, m_width=row["width"], m_depth=row["depth"],
                   m_height=row["height"], m_elevation=0.0, m_is_frame=False)
+    elif row["kind"] == "ramp":
+        # rampe, rampe rovesciate e doppie, scale e tetti: come Build_Ramp_Concrete_*, Build_Roof_Orange_*
+        set_props(defaults, m_hologram_class=hologram, m_width=row["width"], m_depth=row["depth"],
+                  m_height=row["height"], m_elevation=row["elevation"], m_is_frame=False,
+                  m_is_inverted=row["inverted"], m_is_double_ramp=row["double"], m_is_roof=row["roof"])
+    elif row["kind"] == "corner":
+        # angoli dei tetti: come Build_Roof_Orange_InCorner_* / _OutCorner_*
+        set_props(defaults, m_hologram_class=hologram, m_size=row["size"], m_height=row["height"],
+                  m_is_inverted=row["inverted"])
     else:
         set_props(defaults, m_hologram_class=holograms["wall"], m_width=row["width"], m_height=row["height"],
                   m_elevation=0.0, m_angular_depth=float(row["angular_depth"]),
@@ -375,11 +386,17 @@ def check_piece(cls, row):
 def main():
     data = json.loads((ART / "SuperWalls.json").read_text(encoding="utf-8"))
     pieces = data["pieces"]
-    bases = {"wall": native(f"{PREFIX}Wall"), "block": native(f"{PREFIX}Block"), "door": native(f"{PREFIX}Door")}
+    bases = {"wall": native(f"{PREFIX}Wall"), "block": native(f"{PREFIX}Block"), "door": native(f"{PREFIX}Door"),
+             "ramp": native(f"{PREFIX}Ramp"), "corner": native(f"{PREFIX}Corner")}
     descriptor_base, recipe_base, schematic_base, module_base = (
         native(f"{PREFIX}{name}") for name in ("Descriptor", "Recipe", "Schematic", "WorldModule"))
     holograms = {"wall": vanilla("Buildable/Building/-Shared/Holo_Wall"),
-                 "block": vanilla("Buildable/Building/-Shared/Holo_Foundation")}
+                 "block": vanilla("Buildable/Building/-Shared/Holo_Foundation"),
+                 # angoli di rampa: ologramma nativo, come Build_Ramp_UpCorner_Concrete_*
+                 "FGFoundationHologram": required(unreal.load_class(None, "/Script/FactoryGame.FGFoundationHologram"),
+                                                  "FGFoundationHologram assente")}
+    for name in ("Holo_Foundation", "Holo_Ramp", "Holo_RampDouble", "Holo_Roof", "Holo_CornerWall"):
+        holograms[name] = vanilla(f"Buildable/Building/-Shared/{name}")
     cement = vanilla("Resource/Parts/Cement/Desc_Cement")
     build_gun = vanilla("Equipment/BuildGun/BP_BuildGun")
 
@@ -450,8 +467,10 @@ def main():
     schematic = write_blueprint(
         f"{MOUNT}/Progression/Milestone_{PREFIX}", schematic_base, wall_recipes=recipes,
         m_display_name="Super Walls",
-        m_description="Unlocks walls in 9 styles, light and dark, 8 x 8 m blocks, and 20 doors that open by "
-                      "themselves, each with a matching set of walls, windows, doorways, gates, ramps and blocks.",
+        m_description="Unlocks walls in 9 styles, light and dark, 8 x 8 m blocks, the full set of foundations, "
+                      "ramps, stairs, quarter pipes and roofs in every style, and 20 doors that open by themselves, "
+                      "each with a matching set of walls, windows, doorways, gates, ramps, blocks, foundations and "
+                      "roofs.",
         m_cost=[item(cement, MILESTONE_COST)], m_schematic_icon=brush, m_small_schematic_icon=milestone_icon)
     write_blueprint(f"{MOUNT}/Init_{PREFIX}", module_base, m_schematics=[schematic])
     # sottocategorie non più usate (0.1.0: "Doors" e "Sci-fi Doors"): nessun descrittore le cita più

@@ -437,7 +437,7 @@ def shell_piece(tid, pid):
         return mb
     if pid in ("Door8x4", "SideDoor8x4"):
         p = poly if pid == "Door8x4" else shift(poly, SIDE_Y)
-        frame_w, fill = 0.2, "Frame"           # come la porta
+        frame_w, fill = (0.19 if tid == "SciFi06" else 0.2), "Frame"           # come la porta
     else:
         p = shell_gate(shape, c, big)
         frame_w = 0.32 if shape == "round" else (0.3 if big else 0.25)

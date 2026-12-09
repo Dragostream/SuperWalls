@@ -8,6 +8,7 @@ Gli UV sono in metri / 4: le texture di make_textures.py coprono 4 x 4 m e i giu
 Slot materiale: Body (texture dello stile), Trim (profili, telai, modanature), Glass (vetro), Glow (luci e neon).
 I blocchi hanno base 8 x 8 m (X e Y da -4 a +4) e l'origine al centro della base.
 """
+import itertools
 import math
 from pathlib import Path
 
@@ -256,7 +257,7 @@ def remove_covered(mb):
         canon = tuple(round(c * sign, 3) + 0.0 for c in n)
         d = round(sign * n.dot(pts[0]), 4) + 0.0
         poly = [(p[axes[0]], p[axes[1]]) for p in pts]
-        info.append(dict(n=n, k=k, axes=axes, sign=sign, poly=poly, slot=slot,
+        info.append(dict(n=n, k=k, axes=axes, sign=sign, poly=poly, slot=slot, d=sign * n.dot(pts[0]),
                          key=(SLOT_RANK.get(slot, 2), _area2(poly), -i)))
         groups.setdefault((canon, d), []).append(i)
 
@@ -272,9 +273,18 @@ def remove_covered(mb):
             canon = tuple(round(c * me["sign"], 3) + 0.0 for c in me["n"])
             d = round(me["sign"] * me["n"].dot(mb.verts[f[0]]), 4) + 0.0
             x0, x1, y0, y1 = bbox(me["poly"])
-            for j in groups[(canon, d)]:
+            # anche i gruppi vicini: due facce sullo stesso piano possono cadere ai due lati di un arrotondamento
+            near = set()
+            for dc in itertools.product((-1e-3, 0.0, 1e-3), repeat=3):
+                for dd in (-1e-4, 0.0, 1e-4):
+                    key = (tuple(round(c + e, 3) + 0.0 for c, e in zip(canon, dc)), round(d + dd, 4) + 0.0)
+                    near.update(groups.get(key, ()))
+            for j in sorted(near):
                 other = info[j]
                 if j == i or other["key"] <= me["key"]:
+                    continue
+                # normale e distanza canoniche (segno scelto sull'asse dominante): uguali anche per facce opposte
+                if other["k"] != me["k"] or (other["n"] * other["sign"]).dot(me["n"] * me["sign"]) < 1 - 1e-6 or                         abs(other["d"] - me["d"]) > 1.5e-4:
                     continue
                 if other["sign"] != me["sign"] and slot != "Glass":
                     continue
@@ -474,20 +484,22 @@ class Opening:
 
 
 def outline_fns(shape, h, rise=1):
+    # il lato obliquo dei triangoli sta RIM fuori dalla linea della falda di un tetto da 4 m (come la cima delle
+    # altre pareti): sulla linea coinciderebbe con la cima o il fondo di un tetto abbassato di 20 cm
     if shape == "tris":
-        top = (lambda y: h * (y + W) / (2 * W)) if rise > 0 else (lambda y: h * (W - y) / (2 * W))
+        top = (lambda y: h * (y + W) / (2 * W) + RIM) if rise > 0 else (lambda y: h * (W - y) / (2 * W) + RIM)
         return (lambda y: 0.0), top
     if shape == "fliptris":
-        bottom = (lambda y: h * (y + W) / (2 * W)) if rise > 0 else (lambda y: h * (W - y) / (2 * W))
+        bottom = (lambda y: h * (y + W) / (2 * W) - RIM) if rise > 0 else (lambda y: h * (W - y) / (2 * W) - RIM)
         return bottom, (lambda y: h)
     return (lambda y: 0.0), (lambda y: h)
 
 
 def outline(shape, h, rise=1):
     if shape == "tris":
-        return [(-W, 0.0), (W, 0.0), (W, h)] if rise > 0 else [(-W, 0.0), (W, 0.0), (-W, h)]
+        return [(-W, 0.0), (W, 0.0), (W, h + RIM), (-W, RIM)] if rise > 0 else             [(-W, 0.0), (W, 0.0), (W, RIM), (-W, h + RIM)]
     if shape == "fliptris":
-        return [(-W, 0.0), (W, h), (-W, h)] if rise > 0 else [(W, 0.0), (W, h), (-W, h)]
+        return [(-W, -RIM), (W, h - RIM), (W, h), (-W, h)] if rise > 0 else             [(W, -RIM), (W, h), (-W, h), (-W, h - RIM)]
     return [(-W, 0.0), (W, 0.0), (W, h), (-W, h)]
 
 
@@ -732,7 +744,10 @@ def industrial_style(style, piece, poly, fns, h, ops):
             for y0, y1 in _difference([(min(a[0], b[0]), max(a[0], b[0]))], doors):
                 mb.box(-T, T, y0, y1, 0.0, beam, "Trim")
             continue
-        mb.beam(a, b, beam, -T, T, "Trim", centre)
+        # sui lati obliqui il profilo è alto beam in verticale (non largo beam di traverso): la sua faccia interna
+        # starebbe sul piano del fondo del tetto appoggiato sul triangolo
+        w = beam * abs(b[0] - a[0]) / math.dist(a, b) if (a[0] != b[0] and a[1] != b[1]) else beam
+        mb.beam(a, b, w, -T, T, "Trim", centre)
     if style == "Cyberpunk":
         neon(mb, piece, poly, fns, h, ops)
     return mb
@@ -812,7 +827,10 @@ def glass_style(style, piece, poly, fns, h, ops):
             for y0, y1 in _difference([(min(a[0], b[0]), max(a[0], b[0]))], [(o.y0, o.y1) for o in doors]):
                 mb.box(-fx, fx, y0, y1, 0.0, edge, "Body")
             continue
-        mb.beam(a, b, edge, -fx, fx, "Body", centre)
+        # lato obliquo dei triangoli: alto 12 cm in verticale (largo 10,7 di traverso). Largo 10 cm di traverso la
+        # faccia interna stava a 1-2 mm dal fondo di un tetto da 4 m spostato di 10 cm in alto o in basso
+        w = 0.12 * abs(b[0] - a[0]) / math.dist(a, b) if (a[0] != b[0] and a[1] != b[1]) else edge
+        mb.beam(a, b, w, -fx, fx, "Body", centre)
     for y in (-2.0, 0.0, 2.0):
         for z0, z1 in filled_z(bottom, top, doors, y):
             if z1 - z0 > 0.2:

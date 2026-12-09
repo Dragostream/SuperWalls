@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Buildables/FGBuildableCornerWall.h"
 #include "Buildables/FGBuildableFoundation.h"
+#include "Buildables/FGBuildableRamp.h"
 #include "Buildables/FGBuildableWall.h"
 #include "FGRecipe.h"
 #include "FGSchematic.h"
@@ -38,6 +40,37 @@ class SUPERWALLS_API ASuperWallsBlock : public AFGBuildableFoundation
 
 public:
     ASuperWallsBlock(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+    virtual bool ManagedByLightweightBuildableSubsystem() const override { return false; }
+
+protected:
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Super Walls")
+    TObjectPtr<UStaticMeshComponent> WallMesh;
+};
+
+// Rampe, rampe rovesciate e doppie, scale e tetti (dalla 0.3.0): rampe del gioco (Holo_Ramp, Holo_RampDouble,
+// Holo_Roof), origine a metà altezza come le fondazioni; la rampa scende verso +X.
+UCLASS(Abstract, Blueprintable)
+class SUPERWALLS_API ASuperWallsRamp : public AFGBuildableRamp
+{
+    GENERATED_BODY()
+
+public:
+    ASuperWallsRamp(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+    virtual bool ManagedByLightweightBuildableSubsystem() const override { return false; }
+
+protected:
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Super Walls")
+    TObjectPtr<UStaticMeshComponent> WallMesh;
+};
+
+// Angoli dei tetti (dalla 0.3.0): angoli di parete del gioco (Holo_CornerWall), il punto più alto verso +X e +Y.
+UCLASS(Abstract, Blueprintable)
+class SUPERWALLS_API ASuperWallsCorner : public AFGBuildableCornerWall
+{
+    GENERATED_BODY()
+
+public:
+    ASuperWallsCorner(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
     virtual bool ManagedByLightweightBuildableSubsystem() const override { return false; }
 
 protected:

@@ -602,7 +602,7 @@ def scifi_v05():
             d.static.box(x0, x1, y - 0.1, y + 0.1, 3.02, 3.18, "Frame")
             d.static.box(x2, x3, y - 0.08, y + 0.08, 3.04, 3.16, "Glow")
     lf = d.part("paratia", [slide(dz=-2.85)])
-    lf.prism(offset_poly(P, -0.005), -0.08, 0.08, "Leaf")
+    lf.prism(offset_poly(P, -0.009), -0.08, 0.08, "Leaf")      # non -0,005: piani dello smusso delle fondazioni
     for s in (1, -1):
         x0, x1 = sorted((s * 0.08, s * 0.086))
         x2, x3 = sorted((s * 0.086, s * 0.09))
@@ -624,7 +624,8 @@ def scifi_v06():
     d = variant_door(6, "Sci-fi a tre pannelli", "tre pannelli telescopici che scorrono tutti da una parte",
                      (0.1, 0.9, 1.0), (0.7, 0.72, 0.75), "Futuristic")
     a, H_ = 1.25, 2.9
-    scifi_shell(d, [(-a, 0.0), (a, 0.0), (a, H_), (-a, H_)])
+    # telaio 19 cm: con 20 la faccia interna starebbe a 1,05, sul piano del fianco di una fondazione (SINK)
+    scifi_shell(d, [(-a, 0.0), (a, 0.0), (a, H_), (-a, H_)], frame_w=0.19)
     panels = [((-a, -0.40), (-0.10, -0.06), 0.88), ((-0.44, 0.44), (-0.02, 0.02), 1.72), ((0.40, a), (0.06, 0.10), 2.55)]
     for k, ((y0, y1), (x0, x1), dist) in enumerate(panels):
         lf = d.part(f"pannello{k}", [slide(dy=-dist)])
@@ -699,13 +700,13 @@ def scifi_v09():
         side = -1 if k % 2 == 0 else 1
         lf = d.part(f"lamella{k}", [slide(dy=side * 2.65, a=0.07 * k, b=0.55 + 0.07 * k)])
         z0, z1 = k * hh, (k + 1) * hh
-        lf.box(-0.06, 0.06, -a, a, z0 + 0.004, z1 - 0.004, "Leaf")
+        lf.box(-0.06, 0.06, -a, a, z0 + 0.009, z1 - 0.009, "Leaf")
         ytrail = -side * a                      # bordo che esce per ultimo dall'apertura
         y0, y1 = sorted((ytrail, ytrail + side * 0.05))
         lf.box(-0.066, 0.066, y0, y1, z0 + 0.06, z1 - 0.06, "Glow")
         for s in (1, -1):
             x0, x1 = sorted((s * 0.06, s * 0.066))
-            lf.box(x0, x1, -a + 0.2, a - 0.2, (z0 + z1) / 2 - 0.02, (z0 + z1) / 2 + 0.02, "Dark")
+            lf.box(x0, x1, -a + 0.2, a - 0.2, (z0 + z1) / 2 - 0.025, (z0 + z1) / 2 + 0.025, "Dark")
     return d
 
 
