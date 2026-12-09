@@ -23,6 +23,8 @@ The **Super Walls** milestone is set for HUB tier 2 (100 Concrete). Once it is u
 
 Walls, doors, ramps and the tilted wall use the game's wall hologram and snap to foundations and walls like the game's walls; blocks build and snap like foundations. Cost in Concrete: 1 for the 8x1 and 8x2 walls, 2 for the 8x4 pieces, 4 for the 8x8 pieces, 5 for a door, 6 and 12 for the blocks.
 
+![Foundations and roofs, light finishes](images/foundations-light.jpg)
+
 ![Dark Vault set](images/set-VaultDark.jpg)
 
 ![Sci-fi Iris set](images/set-SciFi03.jpg)
