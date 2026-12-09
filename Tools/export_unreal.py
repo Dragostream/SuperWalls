@@ -226,7 +226,7 @@ def check_envelope(mb, piece, label):
     xs = [v.x for v in mb.verts]
     ys = [v.y for v in mb.verts]
     zs = [v.z for v in mb.verts]
-    bad = min(ys) < -W - eps or max(ys) > W + eps or min(zs) < -eps or max(zs) > h + eps
+    bad = min(ys) < -W - eps or max(ys) > W + eps or min(zs) < -eps or max(zs) > h + eps   # prima di lift_rims
     if piece["shape"] == "block":
         bad = bad or min(xs) < -W - eps or max(xs) > W + eps
     if bad:
@@ -372,6 +372,7 @@ def main():
             check_envelope(mb, piece, f"{style}_{pid}")
             label, cost, text = PIECE_EN[pid]
             block = piece["shape"] == "block"
+            mb = sw.lift_rims(mb, piece["h"], block)
             for tone in TONES:
                 keys = finish_materials(style, tone)
                 finish = f"{style}{tone}"
@@ -390,7 +391,7 @@ def main():
         if len(door.parts) > MAX_PARTS:
             raise RuntimeError(f"{did}: {len(door.parts)} parti mobili, al massimo {MAX_PARTS}")
         keys = door_materials(door)
-        row = export_mesh(door.static, f"SM_{PREFIX}_Door{did}", keys)
+        row = export_mesh(sw.lift_rims(door.static, sd.H), f"SM_{PREFIX}_Door{did}", keys)
         parts = []
         for n, (_, mb, steps) in enumerate(door.parts):
             part = export_mesh(mb, f"SM_{PREFIX}_Door{did}_P{n}", keys)
@@ -419,6 +420,7 @@ def main():
             check_envelope(mb, piece, f"{tid}_{pid}")
             label, cost, text = PIECE_EN[pid]
             block = piece["shape"] == "block"
+            mb = sw.lift_rims(mb, piece["h"], block)
             own = f"{tid}_{pid}" if pid in ss.OPENING_PIECES else f"Plain{style}{tone}_{pid}"
             row = export_mesh(mb, f"SM_{PREFIX}_{own}", keys, dz=-piece["h"] / 2 if block else 0.0)
             piece_row(row, piece, id=f"{tid}_{pid}", group=group, folder=group, category="Doors",

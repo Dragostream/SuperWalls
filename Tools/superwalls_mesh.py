@@ -174,6 +174,63 @@ def _convex_parts(poly):
     return [[poly[k] for k in tri] for tri in tessellate_polygon([[Vector((p[0], p[1], 0.0)) for p in poly]])]
 
 
+RIM = 0.01   # di quanto la cima sale e il fondo scende (e rientrano) rispetto alla griglia: vedi lift_rims
+
+
+def lift_rims(mb, h, block=False, d=RIM):
+    """Cima e fondo del pezzo fuori dai piani della griglia, come fanno i pezzi del gioco.
+    Una fondazione a filo con la cima di una parete ha la faccia superiore alla stessa quota e copre metà dello
+    spessore della parete: le due facce rivolte in alto coincidono e in gioco sfarfallano (le fondazioni Ficsit
+    del gioco lo evitano con un bordo rialzato di 4 cm, quelle di cemento e i nostri blocchi no). Qui ogni faccia
+    orizzontale a quota h rivolta in alto sale di d, ogni faccia a quota 0 rivolta in basso scende di d, e
+    rientrano: X e Y si scalano verso il centro in modo che il bordo esterno del pezzo arretri di d (anche alle
+    teste, così due pareti impilate non hanno strisce verticali in comune). Uno smusso unisce il cappello alle
+    facce laterali, che restano dove sono. Due pezzi impilati: i cappelli stanno uno dentro l'altro, senza facce
+    in comune. Lavora sulle facce di remove_covered (vertici propri per ogni faccia). Per i blocchi (block=True)
+    stringe anche i fianchi a d dalla griglia."""
+    mb = remove_covered(mb)
+    if block:
+        d *= 2   # i blocchi salgono più delle pareti: affiancati, il cappello del blocco copre quello della parete
+        # i fianchi dei blocchi (profili e zoccoli compresi) almeno d dentro la griglia degli 8 m, come le fondazioni
+        # del gioco: a filo, la testa di una parete sul bordo coinciderebbe con il fianco
+        ext = max(max(abs(v.x) for v in mb.verts), max(abs(v.y) for v in mb.verts))
+        if ext > W - d:
+            k = (W - d) / ext
+            mb.verts = [Vector((v.x * k, v.y * k, v.z)) for v in mb.verts]
+    out = MeshBuilder()
+    sx = 1.0 - d / max(max(abs(v.x) for v in mb.verts), 4 * d)
+    sy = 1.0 - d / max(max(abs(v.y) for v in mb.verts), 4 * d)
+
+    for f, slot, uv in zip(mb.faces, mb.slots, mb.uvs):
+        pts = [mb.verts[k] for k in f]
+        n = newell(pts)
+        up = n.length > 1e-12 and n.normalized().z > 0.9999 and all(abs(p.z - h) < 1e-6 for p in pts)
+        down = n.length > 1e-12 and n.normalized().z < -0.9999 and all(abs(p.z) < 1e-6 for p in pts)
+        if not (up or down):
+            base = len(out.verts)
+            out.verts.extend(Vector(p) for p in pts)
+            out.faces.append(list(range(base, base + len(pts))))
+            out.slots.append(slot)
+            out.uvs.append(list(uv))
+            continue
+        z = h + d if up else -d
+        moved = [Vector((p.x * sx, p.y * sy, z)) for p in pts]
+        base = len(out.verts)
+        out.verts.extend(moved)
+        out.faces.append(list(range(base, base + len(moved))))
+        out.slots.append(slot)
+        out.uvs.append(list(uv))
+        centre = sum(moved, Vector()) / len(moved)
+        for i in range(len(pts)):
+            a0, b0 = pts[i], pts[(i + 1) % len(pts)]
+            a1, b1 = moved[i], moved[(i + 1) % len(pts)]
+            mid = (a0 + b0) / 2
+            away = Vector((mid.x - centre.x, mid.y - centre.y, 0.0))
+            outward = away + Vector((0.0, 0.0, 1.0 if up else -1.0)) * (away.length or 1.0)
+            out.face([a0, b0, b1, a1], slot, outward)
+    return out
+
+
 # Chi resta visibile quando due facce coincidono: profili, telai, luci e ante sopra il corpo, il corpo sopra il vetro.
 SLOT_RANK = {"Glass": 0, "Body": 1}
 
